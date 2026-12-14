@@ -1,11 +1,25 @@
+<p align="center">
+  <img src="https://ppob.asiifdev.com/brand/transppob-wordmark.svg" alt="TransPPOB" height="40">
+</p>
+
+<p align="center">
+  <a href="https://ppob.asiifdev.com">Website</a> ·
+  <a href="https://ppob.asiifdev.com/docs">Dokumentasi API</a> ·
+  <a href="https://pypi.org/project/transppob/">PyPI</a>
+</p>
+
 # transppob (Python)
 
-SDK Python resmi untuk TransPPOB API — dokumentasi API lengkap di https://ppob.asiifdev.com/docs, spesifikasi mentah di https://ppob.asiifdev.com/openapi.yaml.
-Itulah sumber kebenaran; SDK ini diturunkan darinya.
+**TransPPOB** adalah platform API PPOB (Payment Point Online Bank) multi-tenant: satu API yang konsisten, aman
+standar perbankan, dan terdokumentasi untuk pulsa, paket data, listrik PLN, e-wallet, voucher game, dan
+tagihan lainnya — dipakai merchant untuk membangun produk top-up/pembayaran mereka sendiri di atasnya.
+Dokumentasi API lengkap di https://ppob.asiifdev.com/docs (spesifikasi mentah: https://ppob.asiifdev.com/openapi.yaml)
+— itulah sumber kebenaran; SDK ini diturunkan darinya. Akses production saat ini lewat kemitraan/undangan.
 
-Mencakup seluruh permukaan kontrak publik: katalog, cek tagihan (quotes/validations), pesanan (`/orders`, cara
-yang disarankan untuk mulai), transaksi lanjutan, saldo, laporan, top-up, dan manajemen webhook endpoint +
-verifikasi tanda tangan. Tanpa dependensi runtime (`urllib` bawaan + `hmac`/`hashlib`). Butuh Python 3.9+.
+Ini adalah SDK Python resmi untuk API tersebut. Mencakup seluruh permukaan kontrak publik: katalog, cek
+tagihan (quotes/validations), pesanan (`/orders`, cara yang disarankan untuk mulai), transaksi lanjutan,
+saldo, laporan, top-up, dan manajemen webhook endpoint + verifikasi tanda tangan. Tanpa dependensi runtime
+(`urllib` bawaan + `hmac`/`hashlib`). Butuh Python 3.9+.
 
 ## Pasang
 
@@ -15,10 +29,11 @@ pip install transppob
 
 ## Pakai
 
-> **Catatan bentuk respons:** setiap method mengembalikan `dict` Python hasil `json.loads(body)` -- amplop
-> `{"data": ..., "meta": ...}` persis seperti badan JSON API (lihat kontrak di https://ppob.asiifdev.com/docs), jadi
-> selalu ambil lewat `["data"]`. Perkecualian: `get_catalog_root`/`get_catalog_tree` (304 -> `None`),
-> `delete_webhook_endpoint` (204 -> `None`), dan `report_*` (bisa berupa `str` CSV mentah, lihat §5).
+> **Catatan bentuk respons:** setiap method mengembalikan `dict` Python hasil `json.loads(body)` — persis
+> badan JSON yang dibalas API (lihat kontrak di https://ppob.asiifdev.com/docs), dengan isi sebenarnya ada di
+> kunci `["data"]`-nya — jadi selalu ambil lewat `["data"]`. Perkecualian:
+> `get_catalog_root`/`get_catalog_tree` (304 -> `None`), `delete_webhook_endpoint` (204 -> `None`), dan
+> `report_*` (bisa berupa `str` CSV mentah, lihat §5).
 
 ### 1. Inisialisasi client
 
