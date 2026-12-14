@@ -1,7 +1,7 @@
 # transppob (Python)
 
-SDK Python resmi untuk TransPPOB API (lihat `openapi/openapi.yaml` — kontrak ini adalah sumber kebenaran; SDK
-diturunkan darinya).
+SDK Python resmi untuk TransPPOB API — dokumentasi API lengkap di https://ppob.asiifdev.com/docs, spesifikasi mentah di https://ppob.asiifdev.com/openapi.yaml.
+Itulah sumber kebenaran; SDK ini diturunkan darinya.
 
 Mencakup seluruh permukaan kontrak publik: katalog, cek tagihan (quotes/validations), pesanan (`/orders`, cara
 yang disarankan untuk mulai), transaksi lanjutan, saldo, laporan, top-up, dan manajemen webhook endpoint +
@@ -16,7 +16,7 @@ pip install transppob
 ## Pakai
 
 > **Catatan bentuk respons:** setiap method mengembalikan `dict` Python hasil `json.loads(body)` -- amplop
-> `{"data": ..., "meta": ...}` persis seperti badan JSON API (lihat kontrak di `openapi/openapi.yaml`), jadi
+> `{"data": ..., "meta": ...}` persis seperti badan JSON API (lihat kontrak di https://ppob.asiifdev.com/docs), jadi
 > selalu ambil lewat `["data"]`. Perkecualian: `get_catalog_root`/`get_catalog_tree` (304 -> `None`),
 > `delete_webhook_endpoint` (204 -> `None`), dan `report_*` (bisa berupa `str` CSV mentah, lihat §5).
 
