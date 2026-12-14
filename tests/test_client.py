@@ -1,0 +1,132 @@
+from __future__ import annotations
+
+import json
+
+import pytest
+from fake_transport import FakeTransport
+from transppob import ApiError, Client, UnexpectedResponseError
+
+
+def test_menolak_dibuat_tanpa_api_key() -> None:
+    with pytest.raises(ValueError, match="api_key wajib"):
+        Client("")
+
+
+def test_mengirim_authorization_bearer_dan_body_json_pada_create_order_positif() -> None:
+    transport = FakeTransport(202, {"data": {"id": "ord_1", "status": "pending"}})
+    client = Client("sk_test_abc", transport=transport)
+
+    res = client.create_order({"reference": "ref1", "product_code": "p1", "customer_inputs": {"customer_no": "0812"}})
+
+    assert res["data"]["id"] == "ord_1"
+    assert transport.calls == 1
+    assert transport.last_url == "https://ppob.asiifdev.com/v1/orders"
+    assert transport.last_method == "POST"
+    assert transport.last_headers["Authorization"] == "Bearer sk_test_abc"
+    assert transport.last_headers["Content-Type"] == "application/json"
+    assert json.loads(transport.last_body) == {"reference": "ref1", "product_code": "p1", "customer_inputs": {"customer_no": "0812"}}
+
+
+def test_membangun_query_string_dengan_benar_pada_search_products_positif() -> None:
+    transport = FakeTransport(200, {"data": [], "meta": {}})
+    client = Client("sk_test_abc", base_url="https://example.test/v1", transport=transport)
+
+    client.search_products("pulsa telkomsel", {"limit": 10, "cursor": "abc"})
+
+    assert transport.last_url == "https://example.test/v1/catalog/products?q=pulsa+telkomsel&limit=10&cursor=abc"
+
+
+def test_melempar_api_error_saat_server_membalas_badan_error_negatif() -> None:
+    transport = FakeTransport(409, {"error": {"code": "price_changed", "message": "Harga sudah berubah.", "request_id": "req_1"}})
+    client = Client("sk_test_abc", transport=transport)
+
+    with pytest.raises(ApiError) as exc_info:
+        client.create_order({"reference": "r", "product_code": "p", "customer_inputs": {}})
+
+    assert exc_info.value.status == 409
+    assert exc_info.value.code == "price_changed"
+    assert exc_info.value.request_id == "req_1"
+    assert str(exc_info.value) == "Harga sudah berubah."
+
+
+def test_melempar_unexpected_response_error_saat_badan_bukan_json_negatif() -> None:
+    transport = FakeTransport(502, "<html>502 bad gateway</html>")
+    client = Client("sk_test_abc", transport=transport)
+
+    with pytest.raises(UnexpectedResponseError):
+        client.get_balance()
+
+
+def test_mengirim_header_idempotency_key_saat_diberikan_positif() -> None:
+    transport = FakeTransport(201, {"data": {"quote_id": "q1"}})
+    client = Client("sk_test_abc", transport=transport)
+
+    client.create_quote({"product_code": "pln-pasca", "customer_inputs": {"customer_no": "123"}}, "idem-1")
+
+    assert transport.last_headers["Idempotency-Key"] == "idem-1"
+
+
+def test_tidak_mengirim_header_idempotency_key_bila_tidak_diberikan_negatif() -> None:
+    transport = FakeTransport(201, {"data": {}})
+    client = Client("sk_test_abc", transport=transport)
+
+    client.create_transaction({"product_code": "p1", "customer_inputs": {}})
+
+    assert "Idempotency-Key" not in transport.last_headers
+
+
+def test_mengirim_if_none_match_dan_mengembalikan_none_pada_304_positif() -> None:
+    transport = FakeTransport(304, None)
+    client = Client("sk_test_abc", transport=transport)
+
+    result = client.get_catalog_tree(if_none_match='W/"abc"')
+
+    assert result is None
+    assert transport.last_headers["If-None-Match"] == 'W/"abc"'
+
+
+def test_mengembalikan_none_pada_delete_webhook_endpoint_204_positif() -> None:
+    transport = FakeTransport(204, None)
+    client = Client("sk_test_abc", transport=transport)
+
+    client.delete_webhook_endpoint("whe_1")
+
+    assert transport.last_url == "https://ppob.asiifdev.com/v1/webhook-endpoints/whe_1"
+    assert transport.last_method == "DELETE"
+
+
+def test_update_webhook_endpoint_memakai_patch_positif() -> None:
+    transport = FakeTransport(200, {"data": {"id": "whe_1", "status": "disabled"}})
+    client = Client("sk_test_abc", transport=transport)
+
+    client.update_webhook_endpoint("whe_1", {"status": "disabled"})
+
+    assert transport.last_method == "PATCH"
+    assert json.loads(transport.last_body) == {"status": "disabled"}
+
+
+def test_report_transactions_mengembalikan_string_mentah_saat_csv_positif() -> None:
+    csv = "id,status\ntrx_1,success\n"
+    transport = FakeTransport(200, csv, content_type="text/csv; charset=utf-8")
+    client = Client("sk_test_abc", transport=transport)
+
+    result = client.report_transactions({"format": "csv"})
+
+    assert result == csv
+
+
+def test_id_mengandung_slash_di_escape_penuh_bukan_menambah_segmen_path_negatif() -> None:
+    transport = FakeTransport(200, {"data": {"id": "a/b"}})
+    client = Client("sk_test_abc", transport=transport)
+
+    client.get_order("a/b")
+
+    assert transport.last_url == "https://ppob.asiifdev.com/v1/orders/a%2Fb"
+
+
+def test_report_transactions_melempar_unexpected_response_error_saat_csv_galat_negatif() -> None:
+    transport = FakeTransport(500, "internal error", content_type="text/csv; charset=utf-8")
+    client = Client("sk_test_abc", transport=transport)
+
+    with pytest.raises(UnexpectedResponseError):
+        client.report_transactions({"format": "csv"})
