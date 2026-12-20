@@ -138,6 +138,49 @@ class Client:
         merged = {"since_version": since_version, **(params or {})}
         return self._json("GET", "/catalog/changes", query=merged)
 
+    # ---- Penawaran Terstruktur (Tahap 4) ----
+
+    def list_offers(self, params: Optional[JsonDict] = None, if_none_match: Optional[str] = None) -> Optional[JsonDict]:
+        result = self._request("GET", "/offers", query=params, if_none_match=if_none_match)
+        return cast(Optional[JsonDict], result)
+
+    def get_offer(self, code: str, if_none_match: Optional[str] = None) -> Optional[JsonDict]:
+        result = self._request("GET", f"/offers/{urllib.parse.quote(code, safe='')}", if_none_match=if_none_match)
+        return cast(Optional[JsonDict], result)
+
+    def list_category_offers(
+        self, module: str, params: Optional[JsonDict] = None, if_none_match: Optional[str] = None
+    ) -> Optional[JsonDict]:
+        slug = module.lstrip("/")
+        if not slug or "/" in slug:
+            raise ValueError("Client: module tidak valid")
+        result = self._request("GET", f"/{urllib.parse.quote(slug, safe='')}/offers", query=params, if_none_match=if_none_match)
+        return cast(Optional[JsonDict], result)
+
+    def list_pulsa_offers(self, params: Optional[JsonDict] = None, if_none_match: Optional[str] = None) -> Optional[JsonDict]:
+        return self.list_category_offers("pulsa", params=params, if_none_match=if_none_match)
+
+    def list_data_offers(self, params: Optional[JsonDict] = None, if_none_match: Optional[str] = None) -> Optional[JsonDict]:
+        return self.list_category_offers("data", params=params, if_none_match=if_none_match)
+
+    def list_voice_sms_offers(self, params: Optional[JsonDict] = None, if_none_match: Optional[str] = None) -> Optional[JsonDict]:
+        return self.list_category_offers("voice-sms", params=params, if_none_match=if_none_match)
+
+    def list_game_offers(self, params: Optional[JsonDict] = None, if_none_match: Optional[str] = None) -> Optional[JsonDict]:
+        return self.list_category_offers("games", params=params, if_none_match=if_none_match)
+
+    def list_gift_voucher_offers(self, params: Optional[JsonDict] = None, if_none_match: Optional[str] = None) -> Optional[JsonDict]:
+        return self.list_category_offers("gift-vouchers", params=params, if_none_match=if_none_match)
+
+    def list_tv_offers(self, params: Optional[JsonDict] = None, if_none_match: Optional[str] = None) -> Optional[JsonDict]:
+        return self.list_category_offers("tv", params=params, if_none_match=if_none_match)
+
+    def list_bill_offers(self, params: Optional[JsonDict] = None, if_none_match: Optional[str] = None) -> Optional[JsonDict]:
+        return self.list_category_offers("bills", params=params, if_none_match=if_none_match)
+
+    def list_check_offers(self, params: Optional[JsonDict] = None, if_none_match: Optional[str] = None) -> Optional[JsonDict]:
+        return self.list_category_offers("checks", params=params, if_none_match=if_none_match)
+
     # ---- Cek tagihan ----
 
     def create_quote(self, input_: JsonDict, idempotency_key: str) -> JsonDict:

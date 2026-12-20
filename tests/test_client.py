@@ -130,3 +130,55 @@ def test_report_transactions_melempar_unexpected_response_error_saat_csv_galat_n
 
     with pytest.raises(UnexpectedResponseError):
         client.report_transactions({"format": "csv"})
+
+
+def test_offers_dan_endpoint_modular_positif() -> None:
+    transport = FakeTransport(200, {"data": [], "meta": {"catalog_version": 1}})
+    client = Client("sk_test_abc", base_url="https://example.test/v1", transport=transport)
+
+    client.list_offers({"q": "flash", "category": "data"})
+    assert transport.last_url == "https://example.test/v1/offers?q=flash&category=data"
+
+    client.get_offer("TSEL/10K")
+    assert transport.last_url == "https://example.test/v1/offers/TSEL%2F10K"
+
+    client.list_data_offers({"min_quota_mb": 2000, "network_gen": "4g"})
+    assert transport.last_url == "https://example.test/v1/data/offers?min_quota_mb=2000&network_gen=4g"
+
+    client.list_game_offers({"currency": "diamond", "server_region": "brazil"})
+    assert transport.last_url == "https://example.test/v1/games/offers?currency=diamond&server_region=brazil"
+
+    client.list_pulsa_offers()
+    assert transport.last_url == "https://example.test/v1/pulsa/offers"
+
+    client.list_voice_sms_offers()
+    assert transport.last_url == "https://example.test/v1/voice-sms/offers"
+
+    client.list_gift_voucher_offers()
+    assert transport.last_url == "https://example.test/v1/gift-vouchers/offers"
+
+    client.list_tv_offers()
+    assert transport.last_url == "https://example.test/v1/tv/offers"
+
+    client.list_bill_offers()
+    assert transport.last_url == "https://example.test/v1/bills/offers"
+
+    client.list_check_offers()
+    assert transport.last_url == "https://example.test/v1/checks/offers"
+
+
+def test_offers_negatif_dan_304() -> None:
+    transport_304 = FakeTransport(304, None)
+    c1 = Client("sk_test_abc", transport=transport_304)
+    assert c1.list_data_offers(if_none_match='"etag-1"') is None
+    assert transport_304.last_headers["If-None-Match"] == '"etag-1"'
+
+    transport_404 = FakeTransport(404, {"error": {"code": "not_found", "message": "Penawaran tidak ditemukan.", "request_id": "req_404"}})
+    c2 = Client("sk_test_abc", transport=transport_404)
+    with pytest.raises(ApiError) as exc_info:
+        c2.get_offer("TIDAK-ADA")
+    assert exc_info.value.status == 404
+    assert exc_info.value.code == "not_found"
+
+    with pytest.raises(ValueError, match="module tidak valid"):
+        c2.list_category_offers("bad/module")
