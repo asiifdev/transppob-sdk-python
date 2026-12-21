@@ -20,7 +20,7 @@ def test_mengirim_authorization_bearer_dan_body_json_pada_create_order_positif()
 
     assert res["data"]["id"] == "ord_1"
     assert transport.calls == 1
-    assert transport.last_url == "https://ppob.asiifdev.com/v1/orders"
+    assert transport.last_url == "https://api.transppob.asia/v1/orders"
     assert transport.last_method == "POST"
     assert transport.last_headers["Authorization"] == "Bearer sk_test_abc"
     assert transport.last_headers["Content-Type"] == "application/json"
@@ -91,7 +91,7 @@ def test_mengembalikan_none_pada_delete_webhook_endpoint_204_positif() -> None:
 
     client.delete_webhook_endpoint("whe_1")
 
-    assert transport.last_url == "https://ppob.asiifdev.com/v1/webhook-endpoints/whe_1"
+    assert transport.last_url == "https://api.transppob.asia/v1/webhook-endpoints/whe_1"
     assert transport.last_method == "DELETE"
 
 
@@ -121,7 +121,7 @@ def test_id_mengandung_slash_di_escape_penuh_bukan_menambah_segmen_path_negatif(
 
     client.get_order("a/b")
 
-    assert transport.last_url == "https://ppob.asiifdev.com/v1/orders/a%2Fb"
+    assert transport.last_url == "https://api.transppob.asia/v1/orders/a%2Fb"
 
 
 def test_report_transactions_melempar_unexpected_response_error_saat_csv_galat_negatif() -> None:

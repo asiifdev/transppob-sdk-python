@@ -7,7 +7,7 @@ from typing import Any, Optional, Union, cast
 from .errors import ApiError, UnexpectedResponseError
 from .transport import HttpResponse, Transport, UrllibTransport
 
-DEFAULT_BASE_URL = "https://ppob.asiifdev.com/v1"
+DEFAULT_BASE_URL = "https://api.transppob.asia/v1"
 DEFAULT_TIMEOUT_SECONDS = 30.0
 
 JsonDict = dict[str, Any]

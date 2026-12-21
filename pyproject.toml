@@ -1,11 +1,11 @@
 [project]
 name = "transppob"
-version = "0.1.2"
+version = "0.1.3"
 description = "SDK Python resmi untuk TransPPOB API"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-authors = [{ name = "Asiifdev Digital Agency" }]
+authors = [{ name = "PT Asiifdev Digital Agency" }]
 requires-python = ">=3.9"
 dependencies = []
 classifiers = [

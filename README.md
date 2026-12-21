@@ -1,10 +1,10 @@
 <p align="center">
-  <img src="https://ppob.asiifdev.com/brand/transppob-wordmark.svg" alt="TransPPOB" height="40">
+  <img src="https://transppob.asia/brand/transppob-wordmark.svg" alt="TransPPOB" height="40">
 </p>
 
 <p align="center">
-  <a href="https://ppob.asiifdev.com">Website</a> ·
-  <a href="https://ppob.asiifdev.com/docs">Dokumentasi API</a> ·
+  <a href="https://transppob.asia">Website</a> ·
+  <a href="https://docs.transppob.asia">Dokumentasi API</a> ·
   <a href="https://pypi.org/project/transppob/">PyPI</a>
 </p>
 
@@ -13,8 +13,8 @@
 **TransPPOB** adalah platform API PPOB (Payment Point Online Bank) multi-tenant: satu API yang konsisten, aman
 standar perbankan, dan terdokumentasi untuk pulsa, paket data, listrik PLN, e-wallet, voucher game, dan
 tagihan lainnya — dipakai merchant untuk membangun produk top-up/pembayaran mereka sendiri di atasnya.
-Dokumentasi API lengkap di https://ppob.asiifdev.com/docs (spesifikasi mentah: https://ppob.asiifdev.com/openapi.yaml)
-— itulah sumber kebenaran; SDK ini diturunkan darinya. Akses production saat ini lewat kemitraan/undangan.
+Dokumentasi API lengkap di https://docs.transppob.asia (spesifikasi mentah: https://api.transppob.asia/openapi.yaml)
+— itulah sumber kebenaran; SDK ini diturunkan darinya. Pendaftaran Sandbox instan & pengajuan KYC Produksi tersedia mandiri melalui https://app.transppob.asia/daftar/.
 
 Ini adalah SDK Python resmi untuk API tersebut. Mencakup seluruh permukaan kontrak publik: katalog, cek
 tagihan (quotes/validations), pesanan (`/orders`, cara yang disarankan untuk mulai), transaksi lanjutan,
@@ -30,7 +30,7 @@ pip install transppob
 ## Pakai
 
 > **Catatan bentuk respons:** setiap method mengembalikan `dict` Python hasil `json.loads(body)` — persis
-> badan JSON yang dibalas API (lihat kontrak di https://ppob.asiifdev.com/docs), dengan isi sebenarnya ada di
+> badan JSON yang dibalas API (lihat kontrak di https://docs.transppob.asia), dengan isi sebenarnya ada di
 > kunci `["data"]`-nya — jadi selalu ambil lewat `["data"]`. Perkecualian:
 > `get_catalog_root`/`get_catalog_tree` (304 -> `None`), `delete_webhook_endpoint` (204 -> `None`), dan
 > `report_*` (bisa berupa `str` CSV mentah, lihat §5).
