@@ -183,3 +183,12 @@ python3 -m venv .venv && .venv/bin/pip install --upgrade pip
 .venv/bin/pip install -e ".[dev]"
 .venv/bin/python -m pytest
 ```
+
+## Komplain (wajib diintegrasikan)
+
+```python
+client.create_complaint({"transaction_ids": ["txn_..."], "reason": "not_received"})
+client.list_complaints({"status": "open"})
+```
+
+Ajukan pada hari yang sama dan dengarkan webhook `complaint.updated`.

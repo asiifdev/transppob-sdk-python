@@ -217,6 +217,18 @@ class Client:
     def get_transaction(self, id_: str) -> JsonDict:
         return self._json("GET", f"/transactions/{urllib.parse.quote(id_, safe='')}")
 
+    # ---- Komplain (wajib diintegrasikan) ----
+
+    def create_complaint(self, input_: JsonDict) -> JsonDict:
+        """{"transaction_ids": [...], "reason": "not_received", "note": ""}. Ajukan pada hari yang sama."""
+        return self._json("POST", "/complaints", body=input_)
+
+    def list_complaints(self, params: Optional[JsonDict] = None) -> JsonDict:
+        return self._json("GET", "/complaints", query=params)
+
+    def confirm_complaint_delivered(self, id_: str) -> JsonDict:
+        return self._json("POST", f"/complaints/{urllib.parse.quote(id_, safe='')}/confirm-delivered")
+
     # ---- Saldo ----
 
     def get_balance(self) -> JsonDict:

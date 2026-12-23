@@ -182,3 +182,26 @@ def test_offers_negatif_dan_304() -> None:
 
     with pytest.raises(ValueError, match="module tidak valid"):
         c2.list_category_offers("bad/module")
+
+
+def test_create_complaint_mengirim_satu_alasan_positif() -> None:
+    transport = FakeTransport(200, {"data": [{"transaction_id": "txn_1", "outcome": "created"}]})
+    client = Client("sk_test_abc", transport=transport)
+
+    res = client.create_complaint({"transaction_ids": ["txn_1"], "reason": "not_received"})
+
+    assert res["data"][0]["outcome"] == "created"
+    assert transport.last_method == "POST"
+    assert transport.last_url == "https://api.transppob.asia/v1/complaints"
+    assert json.loads(transport.last_body) == {"transaction_ids": ["txn_1"], "reason": "not_received"}
+
+
+def test_confirm_complaint_delivered_galat_negatif() -> None:
+    transport = FakeTransport(409, {"error": {"code": "invalid_state", "message": "Tidak bisa.", "request_id": "req_3"}})
+    client = Client("sk_test_abc", transport=transport)
+
+    with pytest.raises(ApiError) as exc_info:
+        client.confirm_complaint_delivered("cmp_1")
+
+    assert exc_info.value.code == "invalid_state"
+    assert transport.last_url == "https://api.transppob.asia/v1/complaints/cmp_1/confirm-delivered"
