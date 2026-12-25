@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Optional, Protocol
 
 
@@ -11,6 +11,8 @@ class HttpResponse:
     status: int
     content_type: str
     body: str
+    # Nama header huruf kecil. Boleh kosong pada transport buatan sendiri.
+    headers: dict[str, str] = field(default_factory=dict)
 
 
 class Transport(Protocol):
@@ -24,7 +26,8 @@ class UrllibTransport:
         req = urllib.request.Request(url, data=body, headers=headers, method=method)
         try:
             with urllib.request.urlopen(req, timeout=timeout_seconds) as res:
-                return HttpResponse(status=res.status, content_type=res.headers.get("content-type", ""), body=res.read().decode("utf-8"))
+                return HttpResponse(status=res.status, content_type=res.headers.get("content-type", ""), body=res.read().decode("utf-8"), headers={k.lower(): v for k, v in res.headers.items()})
         except urllib.error.HTTPError as e:
             # Respons galat (4xx/5xx) datang lewat HTTPError di urllib, bukan sebagai respons biasa.
-            return HttpResponse(status=e.code, content_type=e.headers.get("content-type", "") if e.headers else "", body=e.read().decode("utf-8"))
+            found = {k.lower(): v for k, v in e.headers.items()} if e.headers else {}
+            return HttpResponse(status=e.code, content_type=found.get("content-type", ""), body=e.read().decode("utf-8", "replace"), headers=found)

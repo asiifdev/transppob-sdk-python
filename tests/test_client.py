@@ -70,7 +70,7 @@ def test_tidak_mengirim_header_idempotency_key_bila_tidak_diberikan_negatif() ->
     transport = FakeTransport(201, {"data": {}})
     client = Client("sk_test_abc", transport=transport)
 
-    client.create_transaction({"product_code": "p1", "customer_inputs": {}})
+    client.create_check({"product_code": "p1", "customer_inputs": {}})
 
     assert "Idempotency-Key" not in transport.last_headers
 

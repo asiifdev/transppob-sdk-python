@@ -52,12 +52,11 @@ client = Client(os.environ["TRANSPPOB_API_KEY"])
 ```python
 tree = client.get_catalog_tree()  # {"data": [...pohon 5 level...], "meta": {...}}
 hasil = client.search_products("telkomsel pulsa")  # {"data": [...Product...], "meta": {...}}
-produk = client.get_product("telkomsel-pulsa-5000")["data"]
+produk = client.get_product("TSEL5")["data"]
 ```
 
-`get_catalog_root`/`get_catalog_tree` mendukung caching HTTP lewat argumen `if_none_match` (ETag dari
-panggilan sebelumnya) -- kalau katalog belum berubah, server balas 304 dan method mengembalikan `None`
-(bukan error). Alternatif lebih sederhana untuk mendeteksi perubahan: `list_catalog_changes(sejak_versi)`
+`get_catalog_root`/`get_catalog_tree` dan `list_*_offers` mendukung cache HTTP: simpan `tree["etag"]`, lalu kirim
+sebagai `if_none_match`. Bila katalog belum berubah, hasilnya `None` (bukan error). Alternatif lebih sederhana untuk mendeteksi perubahan: `list_catalog_changes(sejak_versi)`
 dengan `sejak_versi` dari `meta["catalog_version"]` pada respons `get_catalog_tree`.
 
 ### 3. Buat transaksi -- cara termudah: `create_order()`
@@ -65,62 +64,69 @@ dengan `sejak_versi` dari `meta["catalog_version"]` pada respons `get_catalog_tr
 Ini jalur yang disarankan untuk kebanyakan kasus (satu panggilan, markup & harga sudah final di respons):
 
 ```python
-from transppob import ApiError, UnexpectedResponseError
+from transppob import ApiError, NetworkError, UnexpectedResponseError
 
+pesanan = {
+    "reference": "INV-1001",  # ID pesanan milik Anda, satu untuk satu pembelian
+    "product_code": "TSEL5",
+    "customer_inputs": {"customer_no": "081234567890"},
+    "max_price": 6000,  # opsional: tolak bila harga sudah di atas ini
+}
 try:
-    order = client.create_order({
-        "reference": "order-saya-001",  # ID milik Anda sendiri, unik per percobaan transaksi baru
-        "product_code": "telkomsel-pulsa-5000",
-        "customer_inputs": {"customer_no": "081234567890"},
-    })["data"]
+    order = client.create_order(pesanan)["data"]
     # order["status"]: "pending" | "need_action" | "success" | "failed"
 
-    # Reference yang SAMA + payload yang SAMA -> aman dipanggil ulang (retry aman, tidak beli ganda).
-    # Reference yang SAMA + payload BEDA -> server menolak (bukan membuat transaksi baru diam-diam).
-
-    # Cek status kapan saja (mis. polling setelah status "pending"):
+    # Cek status kapan saja (misalnya sesudah "pending"):
     terbaru = client.get_order(order["id"])["data"]
 
-    # Sebagian produk pascabayar butuh konfirmasi eksplisit setelah tagihan tampil ke user:
-    if terbaru["status"] == "need_action" and terbaru.get("action", {}).get("type") == "confirm_payment":
-        # tampilkan terbaru["action"]["customer_name"] dan terbaru["action"]["amount"] ke user dulu...
-        client.confirm_order(order["id"])  # ...baru konfirmasi setelah user setuju
+    # Pascabayar berhenti di need_action: tampilkan tagihannya, lalu bayar sesudah pengguna setuju.
+    if terbaru["status"] == "need_action":
+        print(terbaru["action"]["customer_name"], terbaru["action"]["amount"])
+        client.confirm_order(order["id"])
 except ApiError as e:
-    # SELALU cabangkan pada e.code (stabil, mis. "insufficient_balance", "price_changed"),
-    # JANGAN pada str(e) (teks untuk manusia, bisa berubah tanpa pemberitahuan).
-    print(e.status, e.code, e.request_id)  # sertakan request_id saat lapor ke support
-except UnexpectedResponseError:
-    # Respons bukan JSON yang diharapkan -- anggap gagal/pending, cek ulang via get_order(...).
+    if e.status >= 500:
+        pass  # hasil belum diketahui: kirim lagi `pesanan` yang sama persis
+    elif e.code == "rate_limited":
+        pass  # tunggu e.retry_after_seconds detik, lalu ulangi
+    else:
+        # Ditolak, belum ada pembelian. Cabangkan pada e.code, bukan str(e).
+        print(e.status, e.code, e.details, e.request_id)
+except (NetworkError, UnexpectedResponseError):
+    # HASIL BELUM DIKETAHUI: pesanan bisa saja sudah masuk. Jangan membuat reference baru.
+    # Kirim lagi `pesanan` yang sama persis sampai dijawab.
     pass
 ```
 
-### 4. Jalur lanjutan: quote -> validasi -> transaksi
+- **Mengulang aman.** `reference` dan isi yang sama mengembalikan pesanan semula dengan `"replayed": True`, tanpa pembelian baru.
+- **Permintaan yang ditolak tidak menghabiskan `reference`.** Betulkan kode, nomor, atau `max_price`, lalu kirim lagi dengan `reference` yang sama.
+- **`reference_reuse`** berarti reference itu sudah punya pesanan dengan isi berbeda. Periksa dengan `client.find_orders_by_reference("INV-1001")` sebelum membeli lagi.
+- **`success` bisa berubah menjadi `failed`** bila dananya dikembalikan kemudian; `refunded_at` terisi. Dengarkan webhook `transaction.reversed`.
+
+### 4. Jalur lanjutan: cek tagihan, cek nama, transaksi
+
+`idempotency_key` wajib untuk `create_quote` dan `create_transaction`: buat satu per pembelian, simpan, dan pakai lagi
+saat mengulang.
 
 ```python
-import uuid
+nama = client.create_validation({"product_code": "PLN20", "customer_inputs": {"customer_no": "12345678901"}})["data"]
+if nama["valid"]:
+    print(nama["customer_name"])  # tampilkan sebelum pelanggan membayar
 
-idem_key = str(uuid.uuid4())  # wajib untuk create_quote
-quote = client.create_quote({
-    "product_code": "telkomsel-pulsa-5000",
-    "customer_inputs": {"customer_no": "081234567890"},
-}, idem_key)["data"]
-# tampilkan f"Rp{quote['total_price']['amount']}" ke user, berlaku sampai quote["expires_at"]...
+quote = client.create_quote(
+    {"product_code": "PLN-PASCABAYAR", "customer_inputs": {"customer_no": "530000000001"}},
+    "INV-1002-cek",
+)["data"]
+# tampilkan quote["total_price"]; berlaku sampai quote["expires_at"]
+trx = client.create_transaction({"quote_id": quote["quote_id"]}, "INV-1002-bayar")["data"]
 
-validasi = client.create_validation({
-    "product_code": "pln-pascabayar",
-    "customer_inputs": {"customer_no": "1234567890"},
-})["data"]
-if validasi["valid"]:
-    print(validasi["customer_name"])  # tampilkan nama pelanggan sebelum beli
-
-trx = client.create_transaction({"quote_id": quote["quote_id"]})["data"]  # atau product_code + customer_inputs langsung
+akun = client.create_check({"product_code": "CDANA", "customer_inputs": {"customer_no": "081234567890"}, "reference": "CEK-1"})["data"]
 ```
 
 ### 5. Saldo & laporan
 
 ```python
 balance = client.get_balance()["data"]  # {"available": {"amount", "currency"}, "held": ..., "total": ...}
-movements = client.list_balance_movements({"limit": 50})["data"]
+movements = client.list_balance_movements({"from": "2026-12-01", "to": "2026-12-14", "type": "refund"})["data"]
 
 # Laporan transaksi, bisa dict JSON atau string CSV mentah tergantung format:
 hasil_json = client.report_transactions({"from": "2026-12-01", "to": "2026-12-14"})
@@ -135,8 +141,9 @@ if isinstance(csv, str):
 ```python
 topup = client.create_topup(
     {"amount": 1_000_000, "method": "bank_transfer", "bank": "bca"},
-    str(uuid.uuid4()),  # idempotency_key, wajib untuk create_topup
+    "TOPUP-2026-12-14-01",  # idempotency_key: simpan, pakai lagi saat mengulang
 )["data"]
+# Belum ditransfer dan ingin batal: client.cancel_topup(topup["id"])
 ```
 
 ### 7. Webhook: terima & verifikasi event
@@ -156,6 +163,7 @@ if not ok:
     abort(401)  # signature salah, atau timestamp kedaluwarsa (>5 menit baku; argumen ke-4 mengubahnya)
 
 event = json.loads(raw_body)
+# transaction.*: event["data"] adalah transaksinya (event["data"]["id"], ["status"], ["reference"]).
 # Simpan id event Anda sendiri sebelum memprosesnya, lalu skip kalau sudah pernah diproses --
 # webhook bisa dikirim lebih dari sekali (at-least-once delivery), proses harus idempoten.
 # balas cepat (200); proses berat lakukan async setelah respons
@@ -165,15 +173,18 @@ Mendaftar/kelola endpoint webhook lewat API (bukan dashboard):
 
 ```python
 endpoint = client.create_webhook_endpoint(
-    {"url": "https://toko-saya.com/webhook/transppob", "event_types": ["transaction.updated"]},
-    str(uuid.uuid4()),  # idempotency_key, wajib untuk create_webhook_endpoint
+    {"url": "https://toko-saya.com/webhook/transppob", "event_types": ["transaction.success", "transaction.failed", "transaction.reversed"]},
+    "webhook-toko-saya",  # idempotency_key
 )["data"]
 if "secret" in endpoint:
     # simpan SEKARANG -- dipakai sebagai argumen ke-3 verify_webhook_signature, hanya tampil sekali (saat create)
     simpan_secret_anda(endpoint["secret"])
 
+# Sesudah server Anda sempat mati, kirim ulang semua yang gagal:
+client.resend_failed_webhooks(endpoint["id"])
+
 # Rotasi secret berkala (secret lama tetap berlaku 24 jam agar tak ada downtime verifikasi):
-rotasi = client.rotate_webhook_secret(endpoint["id"], str(uuid.uuid4()))["data"]
+rotasi = client.rotate_webhook_secret(endpoint["id"], "rotasi-2026-12")["data"]
 ```
 
 ## Kembangkan

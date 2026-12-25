@@ -1,16 +1,35 @@
 from __future__ import annotations
 
+import email.utils
+import http.client
 import json
+import socket
+import time
+import urllib.error
 import urllib.parse
 from typing import Any, Optional, Union, cast
 
-from .errors import ApiError, UnexpectedResponseError
+from .errors import ApiError, NetworkError, NetworkTimeoutError, UnexpectedResponseError
 from .transport import HttpResponse, Transport, UrllibTransport
 
 DEFAULT_BASE_URL = "https://api.transppob.asia/v1"
 DEFAULT_TIMEOUT_SECONDS = 30.0
 
 JsonDict = dict[str, Any]
+
+
+def _query_value(value: Any) -> Any:
+    return ("true" if value else "false") if isinstance(value, bool) else value
+
+
+def _retry_after(value: Optional[str]) -> Optional[int]:
+    """Header Retry-After dalam detik; bentuk tanggal ikut dihitung."""
+    if not value:
+        return None
+    if value.strip().isdigit():
+        return int(value)
+    parsed = email.utils.parsedate_tz(value)
+    return max(0, int(email.utils.mktime_tz(parsed) - time.time())) if parsed else None
 
 
 class Client:
@@ -45,7 +64,7 @@ class Client:
     ) -> Union[JsonDict, str, None]:
         url = f"{self._base_url}{path}"
         if query:
-            filtered = {k: v for k, v in query.items() if v is not None}
+            filtered = {k: _query_value(v) for k, v in query.items() if v is not None}
             if filtered:
                 url += "?" + urllib.parse.urlencode(filtered)
 
@@ -59,7 +78,12 @@ class Client:
         if if_none_match:
             headers["If-None-Match"] = if_none_match
 
-        res: HttpResponse = self._transport.send(method, url, headers, encoded_body, self._timeout_seconds)
+        try:
+            res: HttpResponse = self._transport.send(method, url, headers, encoded_body, self._timeout_seconds)
+        except (OSError, http.client.HTTPException) as exc:
+            reason = getattr(exc, "reason", None) or exc
+            kind = NetworkTimeoutError if isinstance(exc, socket.timeout) or isinstance(reason, socket.timeout) else NetworkError
+            raise kind(f"jawaban tidak sampai, hasilnya belum diketahui: {reason}") from exc
 
         if res.status in (204, 304):
             return None
@@ -78,9 +102,14 @@ class Client:
 
         if res.status >= 400:
             if isinstance(parsed, dict) and isinstance(parsed.get("error"), dict) and "code" in parsed["error"]:
-                raise ApiError(res.status, parsed)
+                raise ApiError(res.status, parsed, _retry_after(res.headers.get("retry-after")))
             raise UnexpectedResponseError(res.status, res.body)
 
+        if isinstance(parsed, dict):
+            if res.headers.get("etag"):
+                parsed["etag"] = res.headers["etag"]  # kirim sebagai if_none_match pada panggilan berikutnya
+            if res.headers.get("idempotent-replayed") == "true":
+                parsed["replayed"] = True
         return parsed
 
     def _json(
@@ -197,7 +226,15 @@ class Client:
     # ---- Pesanan ("Mulai di sini") ----
 
     def create_order(self, input_: JsonDict) -> JsonDict:
+        """Aman diulang dengan `reference` dan isi yang sama: jawabannya pesanan semula dengan "replayed": True.
+
+        Bila jawaban tidak sampai (NetworkError, UnexpectedResponseError, HTTP 5xx), ulangi persis seperti itu.
+        """
         return self._json("POST", "/orders", body=input_)
+
+    def find_orders_by_reference(self, reference: str) -> JsonDict:
+        """0 atau 1 pesanan di "data". Kosong = reference itu belum menghasilkan pesanan."""
+        return self._json("GET", "/orders", query={"reference": reference})
 
     def get_order(self, id_: str) -> JsonDict:
         return self._json("GET", f"/orders/{urllib.parse.quote(id_, safe='')}")
@@ -205,10 +242,19 @@ class Client:
     def confirm_order(self, id_: str) -> JsonDict:
         return self._json("POST", f"/orders/{urllib.parse.quote(id_, safe='')}/confirm")
 
+    # ---- Cek identitas (nickname game, akun e-wallet, pelanggan PLN) ----
+
+    def create_check(self, input_: JsonDict, idempotency_key: Optional[str] = None) -> JsonDict:
+        """Isi input_["reference"] atau idempotency_key (salah satu wajib)."""
+        return self._json("POST", "/checks", body=input_, idempotency_key=idempotency_key)
+
+    def get_check(self, id_: str) -> JsonDict:
+        return self._json("GET", f"/checks/{urllib.parse.quote(id_, safe='')}")
+
     # ---- Transaksi (kontrol penuh) ----
 
-    def create_transaction(self, input_: JsonDict, idempotency_key: Optional[str] = None) -> JsonDict:
-        """Isi salah satu dari {product_code,customer_inputs} atau {quote_id}. Kebanyakan integrasi cukup pakai create_order()."""
+    def create_transaction(self, input_: JsonDict, idempotency_key: str) -> JsonDict:
+        """Isi salah satu dari {product_code,customer_inputs} atau {quote_id}. Kebanyakan integrasi cukup pakai create_order(). Wajib idempotency_key."""
         return self._json("POST", "/transactions", body=input_, idempotency_key=idempotency_key)
 
     def list_transactions(self, params: Optional[JsonDict] = None) -> JsonDict:
@@ -234,8 +280,9 @@ class Client:
     def get_balance(self) -> JsonDict:
         return self._json("GET", "/balance")
 
-    def list_balance_movements(self, params: Optional[JsonDict] = None) -> JsonDict:
-        return self._json("GET", "/balance/movements", query=params)
+    def list_balance_movements(self, params: Optional[JsonDict] = None) -> Any:
+        """params: from, to, type, order, limit, cursor. format="csv" mengembalikan string CSV mentah."""
+        return self._request("GET", "/balance/movements", query=params)
 
     # ---- Laporan (format="csv" mengembalikan string CSV mentah) ----
 
@@ -258,6 +305,10 @@ class Client:
 
     def get_topup(self, id_: str) -> JsonDict:
         return self._json("GET", f"/topups/{urllib.parse.quote(id_, safe='')}")
+
+    def cancel_topup(self, id_: str) -> JsonDict:
+        """Membatalkan tagihan yang masih pending. Jangan dipakai bila sudah mentransfer."""
+        return self._json("POST", f"/topups/{urllib.parse.quote(id_, safe='')}/cancel")
 
     def report_topup_payment(self, id_: str) -> JsonDict:
         return self._json("POST", f"/topups/{urllib.parse.quote(id_, safe='')}/payment-report")
@@ -286,6 +337,11 @@ class Client:
 
     def send_webhook_test_event(self, id_: str, idempotency_key: str) -> JsonDict:
         return self._json("POST", f"/webhook-endpoints/{urllib.parse.quote(id_, safe='')}/test", idempotency_key=idempotency_key)
+
+    def resend_failed_webhooks(self, id_: str, since: Optional[str] = None) -> JsonDict:
+        """Kirim ulang semua kiriman yang gagal permanen (baku 7 hari terakhir). Ulangi selama has_more True."""
+        body = {"since": since} if since else {}
+        return self._json("POST", f"/webhook-endpoints/{urllib.parse.quote(id_, safe='')}/resend-failed", body=body)
 
     def list_webhook_deliveries(self, params: Optional[JsonDict] = None) -> JsonDict:
         return self._json("GET", "/webhook-deliveries", query=params)

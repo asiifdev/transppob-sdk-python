@@ -1,6 +1,6 @@
 [project]
 name = "transppob"
-version = "0.1.4"
+version = "0.2.0"
 description = "SDK Python resmi untuk TransPPOB API"
 readme = "README.md"
 license = "MIT"

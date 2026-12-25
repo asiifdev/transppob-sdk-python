@@ -7,14 +7,14 @@ from transppob.transport import HttpResponse
 
 
 class FakeTransport:
-    def __init__(self, status: int, body: Any, content_type: str = "application/json") -> None:
+    def __init__(self, status: int, body: Any, content_type: str = "application/json", headers: Optional[dict[str, str]] = None) -> None:
         if body is None:
             encoded = ""
         elif isinstance(body, str):
             encoded = body
         else:
             encoded = json.dumps(body)
-        self._response = HttpResponse(status=status, content_type=content_type, body=encoded)
+        self._response = HttpResponse(status=status, content_type=content_type, body=encoded, headers=headers or {})
         self.calls = 0
         self.last_method = ""
         self.last_url = ""
